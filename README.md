@@ -7,6 +7,13 @@ Pixel 8a / Evolution X（Android 14 以降）を想定した、8 列 × 14 行�
 - Kotlin + Jetpack Compose + Room
 - root / LSPosed / 外部 AppWidgetHost は使いません。
 
+## ダウンロード
+
+- [GitHub Releases v0.1.0](https://github.com/yumedebug/glass-launcher/releases/tag/v0.1.0)
+- APK: [GlassLauncher-v0.1.0.apk](https://github.com/yumedebug/glass-launcher/releases/download/v0.1.0/GlassLauncher-v0.1.0.apk)
+
+署名済み release APK は GitHub Actions でビルドしています。
+
 ## 特長
 
 - **8 × 14 の自由配置**: セル単位のスナップ、3 ページのホーム。ピクセル座標の固定配置はしていません。
