@@ -104,13 +104,15 @@ class MediaRepository(private val context: Context) {
             }
         }.getOrDefault(false)
         if (!handled) {
-            val audioManager = context.getSystemService(AudioManager::class.java)
-            audioManager?.dispatchMediaKeyEvent(
-                KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            )
-            audioManager?.dispatchMediaKeyEvent(
-                KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            )
+            runCatching {
+                val audioManager = context.getSystemService(AudioManager::class.java)
+                audioManager?.dispatchMediaKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                )
+                audioManager?.dispatchMediaKeyEvent(
+                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                )
+            }
         }
         handler.postDelayed({ refresh() }, 350)
     }

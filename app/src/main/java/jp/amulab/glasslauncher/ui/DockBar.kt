@@ -229,7 +229,7 @@ fun DockBar(
                             )
                         }
                         .clickable {
-                            if (placement.isFolder) {
+                            if (!currentEdit.value && placement.isFolder) {
                                 onOpenFolder(placement.id)
                             } else if (!currentEdit.value && placement.packageName != null) {
                                 onLaunch(placement.packageName)

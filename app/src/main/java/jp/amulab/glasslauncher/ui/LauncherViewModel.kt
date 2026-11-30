@@ -263,6 +263,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         return@withLock
                     }
                     if (target.isApp) {
+                        if (target.isDock && all.count { it.isDock && it.isFolder } >= 1) {
+                            _events.tryEmit(LauncherEvent.Message("ドックのフォルダは1つまでです"))
+                            return@withLock
+                        }
                         createFolder(dragged, target)
                         return@withLock
                     }
@@ -366,30 +370,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val folder = all.firstOrNull { it.id == folderId && it.isFolder } ?: return@withLock
                 if (packageName !in folder.folderApps) return@withLock
                 val remaining = folder.folderApps - packageName
-                if (remaining.isEmpty()) {
-                    placementRepository.delete(folder.id)
-                    _events.tryEmit(LauncherEvent.Message("フォルダを削除しました"))
-                    return@withLock
+                val extractedPage: Int
+                val extractedColumn: Int
+                val extractedRow: Int
+                if (remaining.isEmpty() && !folder.isDock) {
+                    // The folder disappears: reuse its 2x2 cell for the last app.
+                    extractedPage = folder.page
+                    extractedColumn = folder.column
+                    extractedRow = folder.row
+                } else {
+                    val free = findFreeCellAcrossPages(all, HOME_PAGE_COUNT, 2, 2)
+                    if (free == null) {
+                        _events.tryEmit(LauncherEvent.Message("ホームに空きがありません"))
+                        return@withLock
+                    }
+                    extractedPage = free.first
+                    extractedColumn = free.second
+                    extractedRow = free.third
                 }
-                val free = findFreeCellAcrossPages(all, HOME_PAGE_COUNT, 2, 2)
-                if (free == null) {
-                    _events.tryEmit(LauncherEvent.Message("ホームに空きがありません"))
-                    return@withLock
+                if (remaining.isNotEmpty()) {
+                    placementRepository.save(folder.copy(folderApps = remaining))
                 }
-                placementRepository.save(folder.copy(folderApps = remaining))
                 placementRepository.save(
                     Placement(
                         id = UUID.randomUUID().toString(),
                         type = PlacementType.APP,
-                        page = free.first,
-                        column = free.second,
-                        row = free.third,
+                        page = extractedPage,
+                        column = extractedColumn,
+                        row = extractedRow,
                         columnSpan = 2,
                         rowSpan = 2,
                         packageName = packageName
                     )
                 )
-                _events.tryEmit(LauncherEvent.Message("ホームに取り出しました"))
+                if (remaining.isEmpty()) {
+                    placementRepository.delete(folder.id)
+                    _events.tryEmit(LauncherEvent.Message("フォルダを削除し、アプリをホームに戻しました"))
+                } else {
+                    _events.tryEmit(LauncherEvent.Message("ホームに取り出しました"))
+                }
             }
         }
     }

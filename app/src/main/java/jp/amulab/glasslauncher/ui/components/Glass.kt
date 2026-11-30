@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,7 +46,6 @@ import jp.amulab.glasslauncher.model.LauncherSettings
 import jp.amulab.glasslauncher.ui.theme.Gold
 import jp.amulab.glasslauncher.ui.theme.Muted
 import jp.amulab.glasslauncher.util.IconCache
-import kotlin.math.roundToInt
 
 val LocalGlassAccent = compositionLocalOf { Gold }
 
@@ -137,13 +135,11 @@ fun AppBubble(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val sizePx = with(density) { size.toPx().roundToInt() }
     var icon by remember(packageName) { mutableStateOf(IconCache.peek(packageName)) }
 
     LaunchedEffect(packageName) {
         if (icon == null) {
-            icon = IconCache.load(context, packageName, sizePx.coerceAtLeast(96))
+            icon = IconCache.load(context, packageName, 192)
         }
     }
 

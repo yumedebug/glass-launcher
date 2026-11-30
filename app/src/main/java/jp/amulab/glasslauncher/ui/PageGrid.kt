@@ -213,7 +213,7 @@ fun PageGrid(
                         scaleY = if (dragged) 1.02f else 1f
                     }
                     .clickable {
-                        if (placement.isFolder) {
+                        if (!editMode && placement.isFolder) {
                             onOpenFolder(placement.id)
                         } else if (!editMode && placement.packageName != null) {
                             onLaunch(placement.packageName)
@@ -270,7 +270,7 @@ fun PageGrid(
                                 val valid = inside && !collision && (target == null || allowFolder)
                                 val itemBottom = (current.startRow + current.spanRows) * cellHeightPx +
                                     nextOffset.y
-                                val overDelete = nextOffset.y > 0f &&
+                                val overDelete = nextOffset.y > deleteZonePx * 0.8f &&
                                     itemBottom > pageHeightPx - deleteZonePx
                                     drag = current.copy(
                                         offset = nextOffset,

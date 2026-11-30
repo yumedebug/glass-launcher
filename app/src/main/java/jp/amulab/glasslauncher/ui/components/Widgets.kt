@@ -64,7 +64,6 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 @Composable
@@ -76,7 +75,8 @@ fun ClockWidget(placement: Placement, settings: LauncherSettings) {
         opacity = settings.opacity
     ) {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
         ) {
             val twoLine = placement.columnSpan >= 4 && placement.rowSpan >= 4
             if (twoLine) {
@@ -111,7 +111,7 @@ fun ClockWidget(placement: Placement, settings: LauncherSettings) {
                     color = GoldSoft,
                     fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Light,
-                    fontSize = (min(maxWidth.value, maxHeight.value) * 0.48f).coerceIn(24f, 64f).sp,
+                    fontSize = (maxWidth.value * 0.32f).coerceIn(22f, 56f).sp,
                     maxLines = 1
                 )
             }
@@ -128,34 +128,63 @@ fun DateWidget(placement: Placement, settings: LauncherSettings) {
         cornerRadius = settings.cornerRadius,
         opacity = settings.opacity
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = "%02d".format(Locale.US, now.dayOfMonth),
-                color = WarmWhite,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Light,
-                fontSize = if (placement.rowSpan >= 2) 42.sp else 28.sp,
-                lineHeight = 42.sp
-            )
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.width(1.dp).fillMaxHeight(0.58f).background(Color.White.copy(alpha = 0.16f)))
-            Spacer(Modifier.width(14.dp))
-            Column(verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = weekday,
-                    color = GoldSoft,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1
-                )
-                Text(
-                    text = "${now.monthValue}月",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1
-                )
+            val compact = maxWidth < 130.dp
+            if (compact) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        text = "%02d".format(Locale.US, now.dayOfMonth),
+                        color = WarmWhite,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Light,
+                        fontSize = 30.sp,
+                        lineHeight = 30.sp
+                    )
+                    Text(
+                        text = "$weekday ${now.monthValue}月",
+                        color = GoldSoft,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "%02d".format(Locale.US, now.dayOfMonth),
+                        color = WarmWhite,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Light,
+                        fontSize = 42.sp,
+                        lineHeight = 42.sp
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Box(Modifier.width(1.dp).fillMaxHeight(0.58f).background(Color.White.copy(alpha = 0.16f)))
+                    Spacer(Modifier.width(14.dp))
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = weekday,
+                            color = GoldSoft,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${now.monthValue}月",
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -169,52 +198,59 @@ fun BatteryWidget(placement: Placement, settings: LauncherSettings) {
         cornerRadius = settings.cornerRadius,
         opacity = settings.opacity
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.Center
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = if (battery.percent >= 0) battery.percent.toString() else "--",
-                    color = WarmWhite,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Light,
-                    fontSize = if (placement.rowSpan >= 2) 38.sp else 26.sp,
-                    lineHeight = 40.sp
-                )
-                Text(
-                    text = "%",
-                    color = GoldSoft,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 18.sp,
-                    modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (battery.charging) "充電中" else "BATTERY",
-                    color = if (battery.charging) GoldSoft else Muted,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
+            val compact = maxWidth < 130.dp
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center
             ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = if (battery.percent >= 0) battery.percent.toString() else "--",
+                        color = WarmWhite,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Light,
+                        fontSize = if (compact) 26.sp else 38.sp,
+                        lineHeight = if (compact) 28.sp else 40.sp
+                    )
+                    Text(
+                        text = "%",
+                        color = GoldSoft,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = if (compact) 14.sp else 18.sp,
+                        modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
+                    )
+                    if (!compact) {
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = if (battery.charging) "充電中" else "BATTERY",
+                            color = if (battery.charging) GoldSoft else Muted,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                Spacer(Modifier.height(if (compact) 5.dp else 8.dp))
                 Box(
                     Modifier
-                        .fillMaxWidth((battery.percent.coerceIn(0, 100) / 100f))
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(3.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Gold.copy(alpha = 0.55f), GoldSoft)
+                        .background(Color.White.copy(alpha = 0.12f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((battery.percent.coerceIn(0, 100) / 100f))
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Gold.copy(alpha = 0.55f), GoldSoft)
+                                )
                             )
-                        )
-                )
+                    )
+                }
             }
         }
     }
@@ -227,45 +263,84 @@ fun WeatherWidget(placement: Placement, settings: LauncherSettings, weather: Wea
         cornerRadius = settings.cornerRadius,
         opacity = settings.opacity
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.Bottom) {
+            val compact = maxWidth < 130.dp
+            if (compact) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = weather?.let { "${it.currentC.roundToInt()}" } ?: "--",
+                            color = WarmWhite,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Light,
+                            fontSize = 30.sp,
+                            lineHeight = 32.sp
+                        )
+                        Text(
+                            text = "°",
+                            color = GoldSoft,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 16.sp,
+                            modifier = Modifier.padding(bottom = 3.dp)
+                        )
+                    }
                     Text(
-                        text = weather?.let { "${it.currentC.roundToInt()}" } ?: "--",
-                        color = WarmWhite,
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Light,
-                        fontSize = if (placement.rowSpan >= 2) 40.sp else 28.sp,
-                        lineHeight = 42.sp
-                    )
-                    Text(
-                        text = "°",
-                        color = GoldSoft,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 24.sp,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        text = weather?.let {
+                            "H ${it.maxC.roundToInt()}°  L ${it.minC.roundToInt()}°"
+                        } ?: "H --°  L --°",
+                        color = Muted,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = if (weather == null) "OPEN-METEO" else "TOKYO",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = weather?.let { "H ${it.maxC.roundToInt()}°" } ?: "H --°",
-                    color = GoldSoft,
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Text(
-                    text = weather?.let { "L ${it.minC.roundToInt()}°" } ?: "L --°",
-                    color = Muted,
-                    style = MaterialTheme.typography.labelLarge
-                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = weather?.let { "${it.currentC.roundToInt()}" } ?: "--",
+                                color = WarmWhite,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Light,
+                                fontSize = 40.sp,
+                                lineHeight = 42.sp
+                            )
+                            Text(
+                                text = "°",
+                                color = GoldSoft,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = 24.sp,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
+                        Text(
+                            text = if (weather == null) "OPEN-METEO" else "TOKYO",
+                            color = Muted,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = weather?.let { "H ${it.maxC.roundToInt()}°" } ?: "H --°",
+                            color = GoldSoft,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(
+                            text = weather?.let { "L ${it.minC.roundToInt()}°" } ?: "L --°",
+                            color = Muted,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
             }
         }
     }
@@ -286,14 +361,44 @@ fun MusicWidget(
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            val wide = placement.columnSpan >= 4 && maxWidth > 180.dp
-            if (wide) {
+            val wide = placement.columnSpan >= 4 && placement.rowSpan >= 3
+            val compact = maxWidth < 130.dp
+            val compactButton = maxWidth < 190.dp
+            if (compact) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MusicArtwork(media, if (placement.rowSpan >= 4) 76.dp else 54.dp)
-                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = media.title.ifBlank { "再生中のメディア" },
+                            color = WarmWhite,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                media.artist.isNotBlank() -> media.artist
+                                !media.hasAccess -> "NO SESSION"
+                                else -> "MEDIA"
+                            },
+                            color = Muted,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    PlayPauseButton(media.isPlaying, settings.accentColor, onToggle, compact = true)
+                }
+            } else if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MusicArtwork(media, if (placement.rowSpan >= 4) 58.dp else 46.dp)
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                         Text(
                             text = media.title.ifBlank { "再生中のメディア" },
@@ -315,24 +420,42 @@ fun MusicWidget(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    PlayPauseButton(media.isPlaying, settings.accentColor, onToggle)
+                    Spacer(Modifier.width(6.dp))
+                    PlayPauseButton(
+                        media.isPlaying,
+                        settings.accentColor,
+                        onToggle,
+                        compact = compactButton
+                    )
                 }
             } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MusicArtwork(media, 38.dp)
-                        Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MusicArtwork(media, 38.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                         Text(
                             text = media.title.ifBlank { "再生中のメディア" },
                             color = WarmWhite,
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                media.artist.isNotBlank() -> media.artist
+                                !media.hasAccess -> "NO SESSION"
+                                else -> "MEDIA"
+                            },
+                            color = Muted,
+                            fontSize = 8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.width(6.dp))
                     PlayPauseButton(media.isPlaying, settings.accentColor, onToggle, compact = true)
                 }
             }

@@ -61,7 +61,7 @@ jobs:
       - name: Name APK
         run: |
           VERSION="${{ github.ref_name }}"
-          if [[ "$VERSION" != v* ]]; then VERSION="v0.1.0"; fi
+          if [[ "$VERSION" != v* ]]; then VERSION="v0.1.1"; fi
           cp app/build/outputs/apk/release/app-release.apk "GlassLauncher-${VERSION}.apk"
           echo "APK_NAME=GlassLauncher-${VERSION}.apk" >> "$GITHUB_ENV"
 
