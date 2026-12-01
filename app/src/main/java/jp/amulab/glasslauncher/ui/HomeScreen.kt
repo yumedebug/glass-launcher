@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.amulab.glasslauncher.model.DOCK_PAGE
 import jp.amulab.glasslauncher.model.HOME_PAGE_COUNT
@@ -257,6 +258,7 @@ fun HomeScreen(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 116.dp)
+                    .zIndex(5f)
             ) {
                 GlassSurface(
                     modifier = Modifier.widthIn(max = 330.dp),
@@ -283,6 +285,7 @@ fun HomeScreen(
                 onRename = { renameFolderId = current.id },
                 onTakeOut = { folderId, packageName ->
                     viewModel.takeOutOfFolder(folderId, packageName)
+                    openFolderId = null
                 }
             )
         }

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import jp.amulab.glasslauncher.BuildConfig
 import jp.amulab.glasslauncher.model.LauncherSettings
 import jp.amulab.glasslauncher.ui.components.GlassSurface
 import jp.amulab.glasslauncher.ui.theme.Gold
@@ -348,7 +349,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(28.dp))
             Text(
-                text = "Glass Launcher 0.1",
+                text = "Glass Launcher ${BuildConfig.VERSION_NAME}",
                 color = Color.White.copy(alpha = 0.26f),
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp,

@@ -238,7 +238,7 @@ fun FolderBubble(
                         row.forEach { packageName ->
                             AppBubble(
                                 packageName = packageName,
-                                label = label,
+                                label = label.ifBlank { packageName },
                                 size = size * 0.31f,
                                 settings = settings,
                                 modifier = Modifier.weight(1f)

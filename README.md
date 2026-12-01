@@ -9,10 +9,10 @@ Pixel 8a / Evolution X（Android 14 以降）を想定した、8 列 × 14 行�
 
 ## ダウンロード
 
-- [GitHub Releases v0.1.1](https://github.com/yumedebug/glass-launcher/releases/tag/v0.1.1)
-- APK: [GlassLauncher-v0.1.1.apk](https://github.com/yumedebug/glass-launcher/releases/download/v0.1.1/GlassLauncher-v0.1.1.apk)
+- [GitHub Releases v0.1.2](https://github.com/yumedebug/glass-launcher/releases/tag/v0.1.2)
+- APK: [GlassLauncher-v0.1.2.apk](https://github.com/yumedebug/glass-launcher/releases/download/v0.1.2/GlassLauncher-v0.1.2.apk)
 
-署名済み release APK は GitHub Actions でビルドしています。v0.1.1 は小サイズへリサイズしたときのウィジェット表示、時計の 1 行 / 2 行切替、フォルダから最後のアプリを取り出す動作、削除判定、編集モード中のフォルダ誤操作を修正しています。
+署名済み release APK は GitHub Actions でビルドしています。v0.1.2 はフォルダからアプリを取り出したときの画面遷移とメッセージ表示、フォルダ内アイコンのフォールバック、設定画面のバージョン表示を改善しています。
 
 ## 特長
 
