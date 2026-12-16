@@ -1,8 +1,7 @@
 package jp.amulab.glasslauncher.ui
 
-import android.app.role.RoleManager
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import android.Manifest
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,21 +15,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,387 +37,256 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.amulab.glasslauncher.BuildConfig
-import jp.amulab.glasslauncher.model.LauncherSettings
-import jp.amulab.glasslauncher.ui.components.GlassSurface
-import jp.amulab.glasslauncher.ui.theme.Gold
-import jp.amulab.glasslauncher.ui.theme.GoldSoft
-import jp.amulab.glasslauncher.ui.theme.Ink
-import jp.amulab.glasslauncher.ui.theme.Muted
-import jp.amulab.glasslauncher.ui.theme.WarmWhite
-import java.util.Locale
-import kotlin.math.roundToInt
+import jp.amulab.glasslauncher.ui.components.GlassPanel
+import jp.amulab.glasslauncher.util.LauncherActions
 
-private val accentChoices = listOf(
-    "シャンパン" to 0xFFD6B45E.toInt(),
-    "シルバー" to 0xFFBFC4C9.toInt(),
-    "ローズ" to 0xFFD79A91.toInt(),
-    "アイス" to 0xFF9DBDCF.toInt(),
-    "セージ" to 0xFFA9B89A.toInt()
+private val ACCENT_CHOICES = listOf(
+    0xFFE8C39EL, // ベージュ (参考画像)
+    0xFFD6B45EL, // ゴールド
+    0xFFFFFFFFL, // 白
+    0xFF9AD1FFL, // 水色
+    0xFFB7F0ADL, // 緑
+    0xFFFFB3C7L, // ピンク
 )
 
+/** 設定画面。見た目の調整と、必要な許可への導線。 */
 @Composable
-fun SettingsScreen(
-    settings: LauncherSettings,
-    onUpdate: ((LauncherSettings) -> LauncherSettings) -> Unit,
-    onBack: () -> Unit
-) {
-    BackHandler(onBack = onBack)
+fun SettingsScreen(viewModel: LauncherViewModel) {
     val context = LocalContext.current
-    val roleManager = remember {
-        runCatching { context.getSystemService(RoleManager::class.java) }.getOrNull()
-    }
-    var isDefaultHome by remember {
-        mutableStateOf(
-            runCatching {
-                roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
-            }.getOrDefault(false)
-        )
-    }
-    val roleLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        isDefaultHome = runCatching {
-            roleManager?.isRoleHeld(RoleManager.ROLE_HOME) == true
-        }.getOrDefault(false)
-    }
+    val settings = viewModel.settings
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* 結果は天気ウィジェット側が次回取得時に反映する */ }
 
     Box(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1A150D), Color(0xFF090806), Color(0xFF020202))
-                )
-            )
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable { viewModel.settingsOpen = false }
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Gold.copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        radius = 900f
-                    )
-                )
-        )
-
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(16.dp)
+                .clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState()),
         ) {
             Row(
-                Modifier.fillMaxWidth().height(64.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.05f))
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = "戻る",
-                        tint = WarmWhite.copy(alpha = 0.82f),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = "設定",
-                        color = WarmWhite,
-                        style = MaterialTheme.typography.headlineLarge
-                    )
-                    Text(
-                        text = "GLASS LAUNCHER",
-                        color = Gold,
-                        fontSize = 9.sp,
-                        letterSpacing = 3.sp
-                    )
-                }
+                Text(
+                    text = "設定",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "閉じる",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { viewModel.settingsOpen = false }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
 
-            Text(
-                text = "見た目",
-                color = Gold,
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 2.sp,
-                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp)
-            )
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26f,
-                opacity = 0.58f
-            ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+            Spacer(Modifier.height(12.dp))
+
+            GlassPanel(settings = settings, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    SettingSlider(
+                        label = "ガラスの濃さ",
+                        value = settings.glassOpacity,
+                        valueRange = 0.15f..0.9f,
+                        onChange = { v ->
+                            viewModel.updateSettings { it.copy(glassOpacity = v) }
+                        },
+                    )
                     SettingSlider(
                         label = "角丸",
-                        description = "カードとアイコンの丸み",
-                        valueText = settings.cornerRadius.roundToInt().toString() + " dp",
-                        value = settings.cornerRadius,
-                        range = 8f..42f,
-                        onChange = { value ->
-                            onUpdate { it.copy(cornerRadius = value) }
-                        }
-                    )
-                    SettingSlider(
-                        label = "すりガラス",
-                        description = "壁紙のぼかし半径",
-                        valueText = settings.blurRadius.toString() + " px",
-                        value = settings.blurRadius.toFloat(),
-                        range = 0f..40f,
-                        onChange = { value ->
-                            onUpdate { it.copy(blurRadius = value.roundToInt()) }
-                        }
-                    )
-                    SettingSlider(
-                        label = "透過",
-                        description = "パネルの不透明度",
-                        valueText = (settings.opacity * 100f).roundToInt().toString() + "%",
-                        value = settings.opacity,
-                        range = 0.30f..0.88f,
-                        onChange = { value ->
-                            onUpdate { it.copy(opacity = value) }
-                        }
+                        value = settings.cornerRadius.toFloat(),
+                        valueRange = 8f..44f,
+                        onChange = { v ->
+                            viewModel.updateSettings { it.copy(cornerRadius = v.toInt()) }
+                        },
                     )
 
                     Text(
-                        text = "アクセント",
-                        color = WarmWhite,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                        text = "アクセント色 (通知ドット・編集枠)",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
                     )
-                    Text(
-                        text = "枠線と選択状態の色",
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        accentChoices.forEach { (name, value) ->
-                            val selected = settings.accentColor == value
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (accent in ACCENT_CHOICES) {
                             Box(
-                                Modifier
-                                    .size(36.dp)
+                                modifier = Modifier
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color(value))
-                                    .border(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) WarmWhite else Color.White.copy(alpha = 0.18f),
-                                        shape = CircleShape
+                                    .background(Color(accent))
+                                    .then(
+                                        if (settings.accent == accent) {
+                                            Modifier.border(2.dp, Color.White, CircleShape)
+                                        } else Modifier
                                     )
                                     .clickable {
-                                        onUpdate { it.copy(accentColor = value) }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) {
-                                    Box(
-                                        Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(Ink)
-                                    )
-                                }
-                            }
+                                        viewModel.updateSettings { it.copy(accent = accent) }
+                                    }
+                            )
                         }
                     }
-                }
-            }
 
-            Text(
-                text = "編集",
-                color = Gold,
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 2.sp,
-                modifier = Modifier.padding(top = 22.dp, bottom = 8.dp)
-            )
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26f,
-                opacity = 0.58f
-            ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)) {
                     SettingSwitch(
-                        label = "グリッドを表示",
-                        description = "編集時に8 × 14のセル線を表示",
-                        checked = settings.showGridInEdit,
-                        onCheckedChange = { checked ->
-                            onUpdate { it.copy(showGridInEdit = checked) }
-                        }
-                    )
-                    SettingSwitch(
-                        label = "モノクロアイコン",
-                        description = "アプリのアイコンを単色で表示",
+                        label = "アイコンを白一色にする",
                         checked = settings.monochromeIcons,
-                        onCheckedChange = { checked ->
-                            onUpdate { it.copy(monochromeIcons = checked) }
-                        }
+                        onChange = { v ->
+                            viewModel.updateSettings { it.copy(monochromeIcons = v) }
+                        },
+                    )
+                    SettingSwitch(
+                        label = "アイコンのラベルを表示",
+                        checked = settings.showLabels,
+                        onChange = { v ->
+                            viewModel.updateSettings { it.copy(showLabels = v) }
+                        },
+                    )
+                    SettingSwitch(
+                        label = "編集モードでグリッド線を表示",
+                        checked = settings.showGrid,
+                        onChange = { v ->
+                            viewModel.updateSettings { it.copy(showGrid = v) }
+                        },
                     )
                 }
             }
 
-            Text(
-                text = "システム",
-                color = Gold,
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 2.sp,
-                modifier = Modifier.padding(top = 22.dp, bottom = 8.dp)
-            )
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 26f,
-                opacity = 0.58f
-            ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Spacer(Modifier.height(14.dp))
+
+            GlassPanel(settings = settings, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = if (isDefaultHome) "既定のホームに設定済み" else "既定のホーム",
-                        color = WarmWhite,
-                        style = MaterialTheme.typography.titleMedium
+                        text = "システム連携",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "ホームボタンからGlass Launcherを開きます",
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                if (isDefaultHome) Color.White.copy(alpha = 0.06f)
-                                else Gold
-                            )
-                            .clickable(enabled = !isDefaultHome) {
-                                val available = runCatching {
-                                    roleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true
-                                }.getOrDefault(false)
-                                if (available && roleManager != null) {
-                                    runCatching {
-                                        roleLauncher.launch(
-                                            roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
-                                        )
-                                    }.onFailure {
-                                        Toast.makeText(
-                                            context,
-                                            "ホーム設定を開けません",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "この端末ではホーム設定を利用できません",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                    Spacer(Modifier.height(10.dp))
+                    SettingButton(
+                        label = if (LauncherActions.isDefaultHome(context)) {
+                            "デフォルトのホームに設定済み"
+                        } else {
+                            "デフォルトのホームに設定"
+                        },
                     ) {
-                        Text(
-                            text = if (isDefaultHome) "設定済み" else "既定のホームに設定",
-                            color = if (isDefaultHome) Muted else Ink,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                        (context as? Activity)?.let { LauncherActions.requestHomeRole(it) }
+                    }
+                    SettingButton(label = "通知アクセスを許可 (音楽・通知ドット)") {
+                        LauncherActions.openNotificationAccess(context)
+                    }
+                    SettingButton(label = "位置情報を許可 (天気を現在地に)") {
+                        locationPermissionLauncher.launch(
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
-            Text(
-                text = "Glass Launcher ${BuildConfig.VERSION_NAME}",
-                color = Color.White.copy(alpha = 0.26f),
-                fontSize = 10.sp,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(bottom = 26.dp)
-            )
+            Spacer(Modifier.height(14.dp))
+
+            GlassPanel(settings = settings, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "レイアウト",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SettingButton(label = "レイアウトを初期化") {
+                        showResetConfirm = true
+                    }
+                    Text(
+                        text = "Glass Launcher v${BuildConfig.VERSION_NAME}",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
         }
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("レイアウトを初期化しますか？") },
+            text = { Text("配置・フォルダ・ページがすべて初期状態に戻ります。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirm = false
+                    viewModel.resetLayout()
+                    viewModel.settingsOpen = false
+                }) { Text("初期化") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("キャンセル") }
+            },
+        )
     }
 }
 
 @Composable
 private fun SettingSlider(
     label: String,
-    description: String,
-    valueText: String,
     value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
+    valueRange: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    color = WarmWhite,
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Text(
-                    text = description,
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            Text(
-                text = valueText,
-                color = GoldSoft,
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onChange,
-            valueRange = range,
-            modifier = Modifier.padding(top = 2.dp)
-        )
+    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+        Text(text = label, color = Color.White, fontSize = 14.sp)
+        Slider(value = value, onValueChange = onChange, valueRange = valueRange)
     }
 }
 
 @Composable
-private fun SettingSwitch(
-    label: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
+private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                color = WarmWhite,
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Text(
-                text = description,
-                color = Muted,
-                style = MaterialTheme.typography.labelSmall
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SettingButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Text(text = label)
     }
 }

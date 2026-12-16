@@ -1,130 +1,95 @@
 package jp.amulab.glasslauncher.data
 
+import android.content.ComponentName
 import android.content.Context
-import android.media.AudioManager
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Handler
-import android.os.Looper
-import android.view.KeyEvent
-import jp.amulab.glasslauncher.model.MediaData
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import jp.amulab.glasslauncher.NotifyService
 
-/**
- * Reads the active media session using the public MediaSessionManager API.
- *
- * Android only allows the active session list to be read by notification listeners or apps
- * holding the privileged MEDIA_CONTENT_CONTROL permission. Glass Launcher deliberately does
- * not implement a NotificationListenerService. On devices where the default launcher is
- * allow-listed, metadata is shown; elsewhere the widget still exposes transport controls and
- * degrades gracefully.
- */
-class MediaRepository(private val context: Context) {
-    private val _state = MutableStateFlow(MediaData())
-    val state: StateFlow<MediaData> = _state.asStateFlow()
+data class MediaState(
+    val hasSession: Boolean = false,
+    /** 通知アクセス未許可でセッションを読めない状態 */
+    val permissionDenied: Boolean = false,
+    val title: String = "",
+    val artist: String = "",
+    val art: Bitmap? = null,
+    val isPlaying: Boolean = false,
+    val packageName: String = "",
+)
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var controller: MediaController? = null
+/** 再生中メディアの取得と操作。通知アクセス許可が必要。 */
+object MediaRepository {
 
-    private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
-        override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
-        override fun onSessionDestroyed() {
-            releaseController()
-            _state.value = MediaData(hasAccess = true)
+    private fun controller(context: Context): MediaController? {
+        val manager = context.getSystemService(MediaSessionManager::class.java) ?: return null
+        val component = ComponentName(context, NotifyService::class.java)
+        val sessions = try {
+            manager.getActiveSessions(component)
+        } catch (e: SecurityException) {
+            throw e
         }
+        // 再生中のものを優先し、なければ先頭
+        return sessions.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: sessions.firstOrNull()
     }
 
-    fun refresh() {
-        val manager = context.getSystemService(MediaSessionManager::class.java)
-        if (manager == null) {
-            _state.value = MediaData(hasAccess = false)
-            return
-        }
-        try {
-            val sessions = manager.getActiveSessions(null)
-            val next = sessions.lastOrNull()
-            if (next == null) {
-                releaseController()
-                _state.value = MediaData(hasAccess = true)
-                return
-            }
-            if (controller?.sessionToken != next.sessionToken) {
-                releaseController()
-                controller = next
-                next.registerCallback(callback, handler)
-            }
-            publish()
-        } catch (_: SecurityException) {
-            releaseController()
-            _state.value = MediaData(hasAccess = false)
-        } catch (_: Throwable) {
-            releaseController()
-            _state.value = MediaData(hasAccess = false)
-        }
-    }
+    fun current(context: Context): MediaState {
+        val controller = try {
+            controller(context)
+        } catch (e: SecurityException) {
+            return MediaState(permissionDenied = true)
+        } catch (e: Exception) {
+            return MediaState()
+        } ?: return MediaState()
 
-    private fun publish() {
-        val current = controller
-        if (current == null) {
-            _state.value = MediaData(hasAccess = true)
-            return
-        }
-        val metadata = runCatching { current.metadata }.getOrNull()
-        val playback = runCatching { current.playbackState }.getOrNull()
-        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+        val metadata = controller.metadata
+        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: ""
         val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-            ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty()
-        val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: ""
+        val art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        _state.value = MediaData(
-            hasSession = title.isNotBlank() || playback != null,
-            hasAccess = true,
+        val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+        return MediaState(
+            hasSession = true,
             title = title,
             artist = artist,
-            artwork = artwork,
-            isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
-            packageName = current.packageName
+            art = art,
+            isPlaying = playing,
+            packageName = controller.packageName ?: "",
         )
     }
 
-    fun togglePlayPause() {
-        val current = controller
-        val playing = _state.value.isPlaying
-        val handled = runCatching {
-            if (current != null && current.playbackState != null) {
-                if (playing) current.transportControls.pause() else current.transportControls.play()
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-        if (!handled) {
-            runCatching {
-                val audioManager = context.getSystemService(AudioManager::class.java)
-                audioManager?.dispatchMediaKeyEvent(
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                )
-                audioManager?.dispatchMediaKeyEvent(
-                    KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                )
-            }
+    fun playPause(context: Context) {
+        try {
+            val controller = controller(context) ?: return
+            val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+            if (playing) controller.transportControls.pause()
+            else controller.transportControls.play()
+        } catch (e: Exception) {
+            // 許可が無い・セッションが消えた場合は何もしない
         }
-        handler.postDelayed({ refresh() }, 350)
     }
 
-    private fun releaseController() {
-        runCatching {
-            controller?.unregisterCallback(callback)
+    fun next(context: Context) {
+        try {
+            controller(context)?.transportControls?.skipToNext()
+        } catch (e: Exception) {
+            // ignore
         }
-        controller = null
     }
 
-    fun release() {
-        releaseController()
+    fun previous(context: Context) {
+        try {
+            controller(context)?.transportControls?.skipToPrevious()
+        } catch (e: Exception) {
+            // ignore
+        }
     }
 }

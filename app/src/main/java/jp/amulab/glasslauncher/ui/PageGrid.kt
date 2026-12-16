@@ -1,5 +1,6 @@
 package jp.amulab.glasslauncher.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,20 +8,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,408 +28,319 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import jp.amulab.glasslauncher.model.AppEntry
-import jp.amulab.glasslauncher.model.CellRect
-import jp.amulab.glasslauncher.model.GRID_COLUMNS
-import jp.amulab.glasslauncher.model.GRID_ROWS
-import jp.amulab.glasslauncher.model.LauncherSettings
-import jp.amulab.glasslauncher.model.MediaData
-import jp.amulab.glasslauncher.model.Placement
-import jp.amulab.glasslauncher.model.PlacementType
-import jp.amulab.glasslauncher.model.WeatherData
-import jp.amulab.glasslauncher.ui.components.LauncherItemContent
-import jp.amulab.glasslauncher.ui.theme.Ink
-import jp.amulab.glasslauncher.util.fitsOnPage
-import jp.amulab.glasslauncher.util.minSpanFor
-import jp.amulab.glasslauncher.util.normalizedSpan
+import jp.amulab.glasslauncher.data.LauncherItem
+import jp.amulab.glasslauncher.data.PlacementOps
+import jp.amulab.glasslauncher.model.Grid
+import jp.amulab.glasslauncher.model.ItemType
+import jp.amulab.glasslauncher.ui.components.AppOrFolderItem
+import jp.amulab.glasslauncher.ui.components.BuiltInWidget
+import jp.amulab.glasslauncher.util.GridMath
+import jp.amulab.glasslauncher.util.LauncherActions
 import kotlin.math.roundToInt
 
-private val ErrorRed = Color(0xFFE37A72)
-
-private data class PageDragState(
-    val id: String,
-    val type: PlacementType,
-    val startColumn: Int,
-    val startRow: Int,
-    val spanColumns: Int,
-    val spanRows: Int,
-    val offset: Offset = Offset.Zero,
-    val candidateColumn: Int = startColumn,
-    val candidateRow: Int = startRow,
-    val valid: Boolean = true,
-    val targetId: String? = null,
-    val overDelete: Boolean = false
-)
-
-private data class ResizeState(
-    val id: String,
-    val startColumns: Int,
-    val startRows: Int,
-    val columns: Int,
-    val rows: Int,
-    val dragX: Float = 0f,
-    val dragY: Float = 0f,
-    val valid: Boolean = true
-)
-
+/**
+ * 1ページ分の自由配置グリッド (8列×14行)。
+ * 長押しで編集モード + そのままドラッグ、編集モードでは即ドラッグ。
+ * アプリをアプリ/フォルダへ重ねるとフォルダ化、下端より下へ引くとドックへ移動。
+ */
 @Composable
 fun PageGrid(
+    viewModel: LauncherViewModel,
     page: Int,
-    items: List<Placement>,
-    settings: LauncherSettings,
-    apps: Map<String, AppEntry>,
-    weather: WeatherData?,
-    media: MediaData,
-    editMode: Boolean,
-    onEnterEdit: () -> Unit,
-    onLaunch: (String) -> Unit,
-    onOpenFolder: (String) -> Unit,
-    onToggleMedia: () -> Unit,
-    onCommitDrop: (String, Int, Int, Int, String?) -> Unit,
-    onDelete: (String) -> Unit,
-    onResize: (String, Int, Int) -> Unit,
-    onDragActive: (Boolean) -> Unit
+    modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val accent = Color(settings.accentColor)
-    var drag by remember { mutableStateOf<PageDragState?>(null) }
-    var resize by remember { mutableStateOf<ResizeState?>(null) }
+    val context = LocalContext.current
+    val settings = viewModel.settings
+    val items = viewModel.pageItems(page)
 
-    LaunchedEffect(drag != null, resize != null) {
-        onDragActive(drag != null || resize != null)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onDragActive(false) }
-    }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var resizingId by remember { mutableStateOf<String?>(null) }
+    var resizeOffset by remember { mutableStateOf(Offset.Zero) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val pageWidthPx = constraints.maxWidth.toFloat()
-        val pageHeightPx = constraints.maxHeight.toFloat()
-        val cellWidthPx = pageWidthPx / GRID_COLUMNS
-        val cellHeightPx = pageHeightPx / GRID_ROWS
-        val gapPx = with(density) { 2.dp.toPx() }
-        val deleteZonePx = with(density) { 48.dp.toPx() }
-        val moveThresholdPx = with(density) { 3.dp.toPx() }
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val cellW = maxWidth / Grid.COLS
+        val cellH = maxHeight / Grid.ROWS
+        val cellWPx = with(density) { cellW.toPx() }
+        val cellHPx = with(density) { cellH.toPx() }
+        val gridHeightPx = with(density) { maxHeight.toPx() }
 
+        fun finishDrag(item: LauncherItem) {
+            val centerY = (item.row + item.spanY / 2f) * cellHPx + dragOffset.y
+            val wantsDock = centerY > gridHeightPx + cellHPx * 0.5f &&
+                (item.type == ItemType.APP || item.type == ItemType.FOLDER)
+            if (wantsDock) {
+                if (!viewModel.moveToDock(item.id)) {
+                    Toast.makeText(context, "ドックがいっぱいです (最大${Grid.MAX_DOCK}個)", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                val (col, row) = GridMath.dragTargetCell(
+                    item, dragOffset.x, dragOffset.y, cellWPx, cellHPx,
+                )
+                val outcome = viewModel.drop(item.id, col, row)
+                if (outcome == PlacementOps.DropOutcome.REJECTED) {
+                    Toast.makeText(context, "そこには置けません", Toast.LENGTH_SHORT).show()
+                }
+            }
+            draggingId = null
+            dragOffset = Offset.Zero
+        }
+
+        // 背景: 長押しで編集、タップで編集終了、上スワイプでドロワー
         Box(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { onEnterEdit() })
+                .pointerInput(viewModel.editMode) {
+                    detectTapGestures(
+                        onTap = { if (viewModel.editMode) viewModel.editMode = false },
+                        onLongPress = { viewModel.editMode = true },
+                    )
+                }
+                .pointerInput(viewModel.editMode) {
+                    if (viewModel.editMode) return@pointerInput
+                    var totalY = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalY = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            totalY += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (totalY < -120f) viewModel.drawerOpen = true
+                        },
+                    )
                 }
         )
 
-        if (editMode && settings.showGridInEdit) {
-            Canvas(Modifier.fillMaxSize()) {
-                val line = Color.White.copy(alpha = 0.055f)
-                for (column in 0..GRID_COLUMNS) {
-                    val x = size.width * column / GRID_COLUMNS
-                    drawLine(line, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-                }
-                for (row in 0..GRID_ROWS) {
-                    val y = size.height * row / GRID_ROWS
-                    drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-                }
-            }
-        }
-
-        val activeDrag = drag
-        if (activeDrag != null && !activeDrag.overDelete) {
-            val changed = activeDrag.offset.getDistance() > moveThresholdPx
-            if (changed) {
-                val ghostWidth = with(density) {
-                    (activeDrag.spanColumns * cellWidthPx - gapPx * 2f).toDp()
-                }
-                val ghostHeight = with(density) {
-                    (activeDrag.spanRows * cellHeightPx - gapPx * 2f).toDp()
-                }
-                val ghostShape = RoundedCornerShape(18.dp)
-                Box(
-                    Modifier
-                        .offset {
-                            IntOffset(
-                                (activeDrag.candidateColumn * cellWidthPx + gapPx).roundToInt(),
-                                (activeDrag.candidateRow * cellHeightPx + gapPx).roundToInt()
-                            )
-                        }
-                        .size(ghostWidth, ghostHeight)
-                        .clip(ghostShape)
-                        .background(
-                            if (activeDrag.valid) accent.copy(alpha = 0.10f)
-                            else ErrorRed.copy(alpha = 0.13f)
-                        )
-                        .border(
-                            1.5.dp,
-                            if (activeDrag.valid) accent.copy(alpha = 0.72f)
-                            else ErrorRed.copy(alpha = 0.85f),
-                            ghostShape
-                        )
-                        .zIndex(1f)
-                )
-            }
-        }
-
-        items.forEach { placement ->
-            val resizeForItem = resize?.takeIf { it.id == placement.id }
-            val spanColumns = resizeForItem?.columns ?: placement.columnSpan
-            val spanRows = resizeForItem?.rows ?: placement.rowSpan
-            val dragged = activeDrag?.id == placement.id
-            val dragOffset = if (dragged) activeDrag?.offset ?: Offset.Zero else Offset.Zero
-            val widthPx = spanColumns * cellWidthPx - gapPx * 2f
-            val heightPx = spanRows * cellHeightPx - gapPx * 2f
-            val itemWidth = with(density) { widthPx.toDp() }
-            val itemHeight = with(density) { heightPx.toDp() }
-            val shapeRadius = if (placement.type.isWidget) settings.cornerRadius else 20f
-            val frameShape = RoundedCornerShape(shapeRadius.dp)
-            val invalid = (dragged && activeDrag?.valid == false) ||
-                (resizeForItem != null && !resizeForItem.valid)
-            val active = dragged || resizeForItem != null
-            val frameColor = when {
-                invalid -> ErrorRed
-                active -> accent
-                else -> Color.White.copy(alpha = 0.24f)
-            }
-
+        // 編集モードのグリッド線と減光
+        if (viewModel.editMode) {
             Box(
                 modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            (placement.column * cellWidthPx + gapPx + dragOffset.x).roundToInt(),
-                            (placement.row * cellHeightPx + gapPx + dragOffset.y).roundToInt()
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f))
+            )
+            if (settings.showGrid) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val lineColor = Color.White.copy(alpha = 0.18f)
+                    for (c in 1 until Grid.COLS) {
+                        drawLine(
+                            lineColor,
+                            Offset(cellWPx * c, 0f),
+                            Offset(cellWPx * c, size.height),
+                            strokeWidth = 1f,
                         )
                     }
-                    .size(itemWidth, itemHeight)
-                    .zIndex(if (dragged) 20f else 2f)
-                    .graphicsLayer {
-                        alpha = if (invalid) 0.90f else 1f
-                        scaleX = if (dragged) 1.02f else 1f
-                        scaleY = if (dragged) 1.02f else 1f
-                    }
-                    .clickable {
-                        if (!editMode && placement.isFolder) {
-                            onOpenFolder(placement.id)
-                        } else if (!editMode && placement.packageName != null) {
-                            onLaunch(placement.packageName)
-                        }
-                    }
-                    .pointerInput(
-                        placement.id,
-                        placement.column,
-                        placement.row,
-                        placement.columnSpan,
-                        placement.rowSpan,
-                        cellWidthPx,
-                        cellHeightPx
-                    ) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                onEnterEdit()
-                                onDragActive(true)
-                                drag = PageDragState(
-                                    id = placement.id,
-                                    type = placement.type,
-                                    startColumn = placement.column,
-                                    startRow = placement.row,
-                                    spanColumns = placement.columnSpan,
-                                    spanRows = placement.rowSpan
-                                )
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                val current = drag
-                                if (current != null) {
-                                    val nextOffset = current.offset + amount
-                                val column = ((current.startColumn * cellWidthPx + nextOffset.x) / cellWidthPx)
-                                    .roundToInt()
-                                    .coerceIn(0, GRID_COLUMNS - current.spanColumns)
-                                val row = ((current.startRow * cellHeightPx + nextOffset.y) / cellHeightPx)
-                                    .roundToInt()
-                                    .coerceIn(0, GRID_ROWS - current.spanRows)
-                                val candidate = CellRect(column, row, current.spanColumns, current.spanRows)
-                                val target = items.firstOrNull {
-                                    it.id != current.id &&
-                                        (it.isApp || it.isFolder) &&
-                                        it.cellRect().overlaps(candidate)
-                                }
-                                val allowFolder = current.type == PlacementType.APP &&
-                                    target != null &&
-                                    (target.isApp || target.isFolder)
-                                val collision = items.any {
-                                    it.id != current.id &&
-                                        it.id != target?.id &&
-                                        it.cellRect().overlaps(candidate)
-                                }
-                                val inside = candidate.insideGrid()
-                                val valid = inside && !collision && (target == null || allowFolder)
-                                val itemBottom = (current.startRow + current.spanRows) * cellHeightPx +
-                                    nextOffset.y
-                                val overDelete = nextOffset.y > deleteZonePx * 0.8f &&
-                                    itemBottom > pageHeightPx - deleteZonePx
-                                    drag = current.copy(
-                                        offset = nextOffset,
-                                        candidateColumn = column,
-                                        candidateRow = row,
-                                        valid = valid,
-                                        targetId = target?.id.takeIf { allowFolder && !collision && inside },
-                                        overDelete = overDelete
-                                    )
-                                }
-                            },
-                            onDragEnd = {
-                                val current = drag
-                                drag = null
-                                onDragActive(false)
-                                if (current != null &&
-                                    current.offset.getDistance() > moveThresholdPx
-                                ) {
-                                    when {
-                                        current.overDelete -> onDelete(current.id)
-                                        current.valid -> onCommitDrop(
-                                            current.id,
-                                            page,
-                                            current.candidateColumn,
-                                            current.candidateRow,
-                                            current.targetId
-                                        )
-                                    }
-                                }
-                            },
-                            onDragCancel = {
-                                drag = null
-                                onDragActive(false)
-                            }
+                    for (r in 1 until Grid.ROWS) {
+                        drawLine(
+                            lineColor,
+                            Offset(0f, cellHPx * r),
+                            Offset(size.width, cellHPx * r),
+                            strokeWidth = 1f,
                         )
                     }
-            ) {
-                LauncherItemContent(
-                    placement = placement.copy(
-                        columnSpan = spanColumns,
-                        rowSpan = spanRows
-                    ),
-                    settings = settings,
-                    apps = apps,
-                    weather = weather,
-                    media = media,
-                    onToggleMedia = onToggleMedia
-                )
+                }
+            }
+        }
 
-                if (editMode) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .padding(1.dp)
-                            .border(1.dp, frameColor, frameShape)
+        // ドラッグ中のドロップ先プレビュー
+        val draggingItem = items.firstOrNull { it.id == draggingId }
+        if (draggingItem != null) {
+            val (col, row) = GridMath.dragTargetCell(
+                draggingItem, dragOffset.x, dragOffset.y, cellWPx, cellHPx,
+            )
+            val candidate = draggingItem.copy(col = col, row = row)
+            val hit = GridMath.overlapping(viewModel.items.toList(), candidate)
+            val mergeable = draggingItem.type == ItemType.APP && hit.size == 1 &&
+                (hit[0].type == ItemType.APP || hit[0].type == ItemType.FOLDER)
+            val valid = hit.isEmpty() || mergeable
+            Box(
+                modifier = Modifier
+                    .offset(x = cellW * col, y = cellH * row)
+                    .size(width = cellW * draggingItem.spanX, height = cellH * draggingItem.spanY)
+                    .paddingPreview()
+                    .border(
+                        2.dp,
+                        if (valid) Color(settings.accent) else Color(0xFFFF6B6B),
+                        RoundedCornerShape(settings.cornerRadius.dp),
                     )
-                    if (placement.type.isResizable) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(5.dp)
-                                .size(21.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (invalid) ErrorRed else accent)
-                                .border(
-                                    1.dp,
-                                    Color.White.copy(alpha = 0.45f),
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .pointerInput(
-                                    placement.id,
-                                    placement.column,
-                                    placement.row,
-                                    placement.columnSpan,
-                                    placement.rowSpan,
-                                    editMode,
-                                    cellWidthPx,
-                                    cellHeightPx
-                                ) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            onDragActive(true)
-                                            resize = ResizeState(
-                                                id = placement.id,
-                                                startColumns = placement.columnSpan,
-                                                startRows = placement.rowSpan,
-                                                columns = placement.columnSpan,
-                                                rows = placement.rowSpan
-                                            )
-                                        },
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            val current = resize
-                                            if (current != null) {
-                                                val dragX = current.dragX + amount.x
-                                            val dragY = current.dragY + amount.y
-                                            val minSpan = minSpanFor(placement.type)
-                                            val columns = normalizedSpan(
-                                                current.startColumns,
-                                                dragX,
-                                                cellWidthPx,
-                                                minSpan,
-                                                GRID_COLUMNS - placement.column
-                                            )
-                                            val rows = normalizedSpan(
-                                                current.startRows,
-                                                dragY,
-                                                cellHeightPx,
-                                                minSpan,
-                                                GRID_ROWS - placement.row
-                                            )
-                                            val candidate = CellRect(
-                                                placement.column,
-                                                placement.row,
-                                                columns,
-                                                rows
-                                            )
-                                                resize = current.copy(
-                                                    columns = columns,
-                                                    rows = rows,
-                                                    dragX = dragX,
-                                                    dragY = dragY,
-                                                    valid = fitsOnPage(
-                                                        items,
-                                                        candidate,
-                                                        placement.id
-                                                    )
-                                                )
+                    .background(
+                        (if (valid) Color(settings.accent) else Color(0xFFFF6B6B))
+                            .copy(alpha = 0.15f),
+                        RoundedCornerShape(settings.cornerRadius.dp),
+                    )
+            )
+        }
+
+        for (item in items) {
+            key(item.id) {
+                val isDragging = draggingId == item.id
+                val isResizing = resizingId == item.id
+                val offsetX = item.col * cellWPx + if (isDragging) dragOffset.x else 0f
+                val offsetY = item.row * cellHPx + if (isDragging) dragOffset.y else 0f
+                val widthPx = item.spanX * cellWPx + if (isResizing) resizeOffset.x else 0f
+                val heightPx = item.spanY * cellHPx + if (isResizing) resizeOffset.y else 0f
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                        .size(
+                            width = with(density) { widthPx.coerceAtLeast(cellWPx).toDp() },
+                            height = with(density) { heightPx.coerceAtLeast(cellHPx).toDp() },
+                        )
+                        .zIndex(if (isDragging || isResizing) 2f else 1f)
+                        .pointerInput(item.id, viewModel.editMode) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (!viewModel.editMode) {
+                                        when (item.type) {
+                                            ItemType.APP -> item.app?.let {
+                                                LauncherActions.launchApp(context, it)
                                             }
-                                        },
-                                        onDragEnd = {
-                                            val current = resize
-                                            resize = null
-                                            onDragActive(false)
-                                            if (current != null &&
-                                                current.valid &&
-                                                (current.columns != current.startColumns ||
-                                                    current.rows != current.startRows)
-                                            ) {
-                                                onResize(
-                                                    placement.id,
-                                                    current.columns,
-                                                    current.rows
-                                                )
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            resize = null
-                                            onDragActive(false)
+                                            ItemType.FOLDER -> viewModel.openFolderId = item.id
+                                            else -> Unit
                                         }
-                                    )
+                                    }
                                 },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Rounded.OpenInFull,
-                                contentDescription = "サイズ変更",
-                                tint = Ink,
-                                modifier = Modifier.size(13.dp)
                             )
+                        }
+                        .pointerInput(item.id, viewModel.editMode) {
+                            if (viewModel.editMode) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        draggingId = item.id
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount
+                                    },
+                                    onDragEnd = { finishDrag(item) },
+                                    onDragCancel = {
+                                        draggingId = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                )
+                            } else {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        viewModel.editMode = true
+                                        draggingId = item.id
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount
+                                    },
+                                    onDragEnd = { finishDrag(item) },
+                                    onDragCancel = {
+                                        draggingId = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                )
+                            }
+                        }
+                ) {
+                    when (item.type) {
+                        ItemType.APP, ItemType.FOLDER -> AppOrFolderItem(
+                            item = item,
+                            label = when (item.type) {
+                                ItemType.APP -> item.app?.let { viewModel.appLabel(it) } ?: ""
+                                else -> item.folderName
+                            },
+                            settings = settings,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        else -> BuiltInWidget(
+                            item = item,
+                            settings = settings,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    if (viewModel.editMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .border(
+                                    1.5.dp,
+                                    Color(settings.accent).copy(alpha = 0.8f),
+                                    RoundedCornerShape(settings.cornerRadius.dp),
+                                )
+                        )
+                        // 削除バッジ
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE5534B))
+                                .clickable { viewModel.remove(item.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "×",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        // リサイズハンドル
+                        if (Grid.resizable(item.type)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(settings.accent))
+                                    .pointerInput(item.id) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                resizingId = item.id
+                                                resizeOffset = Offset.Zero
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                resizeOffset += amount
+                                            },
+                                            onDragEnd = {
+                                                val (sx, sy) = GridMath.resizeSpan(
+                                                    item, resizeOffset.x, resizeOffset.y,
+                                                    cellWPx, cellHPx,
+                                                )
+                                                if (!viewModel.resize(item.id, sx, sy)) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "そのサイズにはできません",
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                                resizingId = null
+                                                resizeOffset = Offset.Zero
+                                            },
+                                            onDragCancel = {
+                                                resizingId = null
+                                                resizeOffset = Offset.Zero
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "⤡",
+                                    color = Color.Black,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
@@ -438,3 +348,6 @@ fun PageGrid(
         }
     }
 }
+
+/** プレビュー枠をセルより少し内側に寄せるための余白。 */
+private fun Modifier.paddingPreview(): Modifier = this

@@ -2,6 +2,8 @@ name: Build and Release APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -61,7 +63,7 @@ jobs:
       - name: Name APK
         run: |
           VERSION="${{ github.ref_name }}"
-          if [[ "$VERSION" != v* ]]; then VERSION="v0.1.2"; fi
+          if [[ "$VERSION" != v* ]]; then VERSION="v0.2.0"; fi
           cp app/build/outputs/apk/release/app-release.apk "GlassLauncher-${VERSION}.apk"
           echo "APK_NAME=GlassLauncher-${VERSION}.apk" >> "$GITHUB_ENV"
 

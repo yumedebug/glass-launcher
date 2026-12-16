@@ -1,37 +1,37 @@
-# Glass Launcher（仮）v0.1
+# Glass Launcher
 
-Pixel 8a / Evolution X（Android 14 以降）を想定した、8 列 × 14 行のサブグリッドに自由配置できるガラス調ホームランチャーです。
+黒×金の壁紙にダークガラスのウィジェット/フォルダ/ドックを自由配置する Android ホームランチャー。
+Pixel 8a / Evolution X (Android 14 以降) を想定。設計は [SPEC.md](SPEC.md)。
 
 - パッケージ: `jp.amulab.glasslauncher`
 - minSdk: 34 / targetSdk: 36
-- Kotlin + Jetpack Compose + Room
-- root / LSPosed / 外部 AppWidgetHost は使いません。
-
-## ダウンロード
-
-- [GitHub Releases v0.1.2](https://github.com/yumedebug/glass-launcher/releases/tag/v0.1.2)
-- APK: [GlassLauncher-v0.1.2.apk](https://github.com/yumedebug/glass-launcher/releases/download/v0.1.2/GlassLauncher-v0.1.2.apk)
-
-署名済み release APK は GitHub Actions でビルドしています。v0.1.2 はフォルダからアプリを取り出したときの画面遷移とメッセージ表示、フォルダ内アイコンのフォールバック、設定画面のバージョン表示を改善しています。
+- Kotlin + Jetpack Compose。root / LSPosed / 外部 AppWidgetHost は使わない
 
 ## 特長
 
-- **8 × 14 の自由配置**: セル単位のスナップ、3 ページのホーム。ピクセル座標の固定配置はしていません。
-- **編集モード**: アイテムまたは空白の長押しで開始。枠・リサイズハンドル・壁紙の減光・グリッド線を表示。
-- **衝突判定**: 重なる配置は赤枠で拒否し、ドロップ時は元の位置へ戻します。自動で押しのけません。
-- **リサイズ**: ウィジェットは最小 2 × 2、時計は最小 3 × 3。時計はサイズに応じて 1 行 / 2 行表示を切り替えます。
-- **フォルダ**: アプリをアプリの上へドロップして作成。フォルダ内から長押しドラッグでホームへ取り出せます。名前は任意。
-- **ドック**: 下部の固定ガラスピル。最大 5 アプリ + 1 フォルダ。ホームと同じく編集・削除できます。
+- **8列 × 14行の自由配置グリッド**: アイコンもウィジェットも好きな場所に置ける。ピクセル座標の固定配置はしない
+- **編集モード**: 長押しで開始、そのままドラッグ移動。重なる配置はプレビュー枠が赤くなって拒否され、元の位置に戻る
+- **リサイズ**: ウィジェット/フォルダは右下ハンドルでサイズ変更。時計は大きいと2段表示、小さいと1行表示
+- **フォルダ**: アプリをアプリ/フォルダへ重ねて離すと生成。開いて長押しでホームへ取り出し、名前は任意 (空ならラベルなし)
+- **ドック**: 下部固定のガラスピル、最大5個。下へドラッグでホームからドックへ、上へドラッグで戻す。並び替え・削除も編集モードで
+- **複数ページ**: 横スワイプ。編集モードでページ追加
 - **内蔵ウィジェット**:
-  - 特大時計（分単位更新、2 行表示）
-  - 日付（日・曜日・月、日本語）
-  - バッテリー残量（%）
-  - 天気（Open-Meteo、東京固定座標、直近の成功値をキャッシュ）
-  - 音楽（MediaSession のタイトル / アーティスト / アートワーク / 再生・一時停止）
-- **ガラス表現**: 半透明の濃色パネル、1dp のハイライト枠、角丸。壁紙は起動時に縮小 + ぼかし画像を生成し、リアルタイムぼかしは行いません。
-- **設定**: 角丸、ぼかし量、透過度、アクセント色、編集グリッド表示、モノクロアイコン、既定のホーム設定。
-- **アプリドロワー**: 下からスワイプアップ。インストール済みアプリをグリッド表示。
-- **永続化**: 配置・サイズ・フォルダ内容・設定を Room / SharedPreferences に保存。再起動後も復元されます。
+  - 特大時計 (時と分を2段積み)
+  - 日付 (日・曜日・月)
+  - 電池 (残量ぶん左から塗るピル)
+  - 天気 (Open-Meteo、APIキー不要。位置情報許可で現在地、無ければ埼玉県)
+  - 音楽 (MediaSession の曲名/アーティスト/ジャケット/再生・一時停止/前後。通知アクセス許可が必要)
+- **ガラス表現**: システム壁紙を透かし、半透明グラデーション + 1dp ハイライト境界のパネルを載せる。濃さ・角丸・アクセント色を設定で変更可能
+- **アイコン**: 白モノクローム化 (ON/OFF可)、ラベル非表示、円形ガラス土台、通知ドット (通知アクセス許可時)
+- **アプリドロワー**: 上スワイプ or ページインジケータのタップ。検索付き、長押しでホームへ追加
+- **保存**: 配置・フォルダ・ページは JSON ファイル、設定は SharedPreferences。再起動しても戻らない
+
+## 使い方
+
+1. APK をインストールして起動する
+2. 設定 (編集モードのツールバー → ⚙ 設定) から「デフォルトのホームに設定」
+3. 長押しで編集モード。ドラッグで移動、× で削除、右下ハンドルでリサイズ、「＋追加」でウィジェット/アプリ追加
+4. 音楽ウィジェットと通知ドットには通知アクセス許可、天気の現在地には位置情報許可が要る (どちらも任意)
 
 ## ビルド
 
@@ -44,44 +44,12 @@ echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
 ./gradlew assembleDebug
 ```
 
-APK は `app/build/outputs/apk/debug/app-debug.apk` に出力されます。
+APK は `app/build/outputs/apk/debug/app-debug.apk` に出力される。
+GitHub Actions でも main への push / タグ `v*` / 手動実行でビルドし、APK を artifact (タグ時は Release) に上げる。
 
-リリース署名を有効にする場合は、以下の環境変数を設定します。
+リリース署名を使う場合は環境変数 `KEYSTORE_PATH` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD` を設定する。未設定なら debug 署名でビルドされる。
 
-```bash
-export KEYSTORE_PATH=/absolute/path/release.jks
-export KEYSTORE_PASSWORD=...
-export KEY_ALIAS=...
-export KEY_PASSWORD=...
-./gradlew assembleRelease
-```
+## v0.2.0 について
 
-未設定の場合は debug 署名でビルドされます。
-
-## GitHub Actions
-
-`.github/workflows/build-release.yml` がタグ push（`v*`）または手動実行で APK をビルドします。タグ push 時は GitHub Releases に APK を添付します。
-
-署名用の Repository secrets:
-
-- `KEYSTORE_BASE64`: release keystore の base64
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-
-secrets が無い場合も debug 署名でビルドと Release は成功します（将来の更新時にアンインストールが必要になる場合があります）。
-
-## 既知の制約
-
-- **MediaSession**: Android の公開 API では、通知リスナーまたは特権権限がないアプリは他アプリのアクティブセッションを取得できません。本アプリは要件どおり `NotificationListenerService` を使わないため、端末やアプリによっては音楽情報が取得できず「セッション情報は利用できません」と表示されます。再生 / 一時停止ボタンはメディアキーでフォールバックします。
-- **天気**: 東京（35.681236, 139.767125）固定です。通信失敗時は最後に成功した値を表示します。
-- **壁紙**: `WallpaperManager` から取得できない場合は黒 + 金のグラデーションを表示します。
-- **検索・追加ジェスチャー・アイコンパック・外部ウィジェット**: 要件外のため実装していません。
-
-## 構成
-
-- `data/`: Room（配置）、設定、アプリ一覧、壁紙ぼかし、天気、MediaSession
-- `model/`: グリッド定数・配置モデル
-- `ui/`: HomeScreen / PageGrid / DockBar / AppDrawer / FolderOverlay / AddSheet / SettingsScreen
-- `ui/components/`: ガラス UI、5 種の内蔵ウィジェット
-- `util/`: 衝突判定・スナップ計算、アイコンキャッシュ、アプリ起動
+v0.1 系 (Room + ぼかし壁紙生成) を捨てて1から書き直した。
+配置保存を JSON 化し、壁紙はシステム壁紙をそのまま透かす方式に変えて、部品を減らした。
